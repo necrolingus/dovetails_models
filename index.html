@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SplitCraft STL — Model Slicer &amp; Dovetail Joint Builder</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230ea5e9' stroke-width='2'%3E%3Cpath d='M4 5h6l1.5 3L10 11H4V5z'/%3E%3Cpath d='M20 5h-6l-1.5 3L14 11h6V5z'/%3E%3Cpath d='M4 13h6l1.5 3L10 19H4v-6z'/%3E%3Cpath d='M20 13h-6l-1.5 3L14 19h6v-6z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+        "manifold-3d": "https://cdn.jsdelivr.net/npm/manifold-3d@3.0.0/manifold.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Top Header Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 5h6l1.5 3L10 11H4V5z" stroke="#0ea5e9" />
+          <path d="M20 5h-6l-1.5 3L14 11h6V5z" />
+          <path d="M4 13h6l1.5 3L10 19H4v-6z" />
+          <path d="M20 13h-6l-1.5 3L14 19h6v-6z" stroke="#0ea5e9" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">SplitCraft <span class="badge-stl">STL</span></h1>
+        <p class="brand-subtitle">Model Slicer &amp; Dovetail Joint Builder for TinkerCAD</p>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div class="file-actions">
+        <label for="stl-file-input" class="btn btn-primary" title="Upload an STL file from TinkerCAD or any CAD software">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          Upload STL
+        </label>
+        <input type="file" id="stl-file-input" accept=".stl" hidden />
+
+        <select id="sample-select" class="select-input" title="Load a sample oversized TinkerCAD-style model">
+          <option value="long-organizer" selected>Sample: Desk Organizer Tray (280mm)</option>
+          <option value="sword-blade">Sample: Prop Blade &amp; Hilt (320mm)</option>
+          <option value="wall-shelf">Sample: Wall Mount Bracket (260mm)</option>
+          <option value="large-panel">Sample: Modular Cover Plate (260×260mm)</option>
+        </select>
+      </div>
+
+      <div class="divider-v"></div>
+
+      <div class="history-actions">
+        <button id="btn-undo" class="btn btn-icon" title="Undo (Ctrl+Z)" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 7v6h6" />
+            <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+          </svg>
+          <span>Undo</span>
+        </button>
+        <button id="btn-redo" class="btn btn-icon" title="Redo (Ctrl+Y)" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 7v6h-6" />
+            <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7" />
+          </svg>
+          <span>Redo</span>
+        </button>
+        <button id="btn-reset-cuts" class="btn btn-ghost" title="Reset cuts back to a single cut">
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div id="engine-status" class="engine-badge" title="Manifold-3D WebAssembly CSG Engine">
+        <span class="status-dot loading"></span>
+        <span id="engine-status-text">Initializing CSG...</span>
+      </div>
+
+      <button type="button" id="btn-theme-toggle" class="btn btn-ghost" title="Switch between Light and Dark mode">
+        <span id="theme-icon">🌙</span>
+        <span id="theme-label">Dark</span>
+      </button>
+
+      <button type="button" id="btn-open-libraries" class="btn btn-ghost" title="View open-source libraries used in this app">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="16" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12.01" y2="8" />
+        </svg>
+        Libraries
+      </button>
+
+      <a href="https://github.com/necrolingus/dovetails_models" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" title="View source code on GitHub">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+        </svg>
+        GitHub
+      </a>
+
+      <button id="btn-export-zip" class="btn btn-success" title="Download all sliced parts &amp; pegs as a ZIP of Binary STLs">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        Export All (ZIP)
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Sidebar: Printer Bed, Slice Planes & Parts -->
+    <aside class="sidebar sidebar-left">
+      <!-- 1. Printer Build Volume & Auto-Grid -->
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>1. Printer Bed &amp; Auto-Grid</h2>
+          <label class="checkbox-row" style="font-size: 11px;">
+            <input type="checkbox" id="bed-overlay-toggle" checked />
+            <span>Show Bed</span>
+          </label>
+        </div>
+
+        <div class="control-group">
+          <select id="bed-preset-select" class="select-input compact full-width">
+            <option value="180x180x180">Prusa MINI / A1 Mini (180×180×180 mm)</option>
+            <option value="220x220x250" selected>Ender 3 / Standard (220×220×250 mm)</option>
+            <option value="250x210x220">Prusa MK4 (250×210×220 mm)</option>
+            <option value="256x256x256">Bambu Lab X1 / P1 / A1 (256×256×256 mm)</option>
+            <option value="custom">Custom Build Volume...</option>
+          </select>
+        </div>
+
+        <div id="custom-bed-inputs" class="xyz-grid control-group hidden">
+          <label class="xyz-field">
+            <span>Bed X (mm)</span>
+            <input type="number" id="bed-x" min="40" max="1000" step="5" value="220" />
+          </label>
+          <label class="xyz-field">
+            <span>Bed Y (mm)</span>
+            <input type="number" id="bed-y" min="40" max="1000" step="5" value="220" />
+          </label>
+          <label class="xyz-field">
+            <span>Bed Z (mm)</span>
+            <input type="number" id="bed-z" min="40" max="1000" step="5" value="250" />
+          </label>
+        </div>
+
+        <button type="button" id="btn-auto-grid" class="btn btn-sm btn-ghost full-width" title="Automatically create X/Y/Z cuts so every piece fits inside the printer bed">
+          Auto-Grid Cuts to Fit Bed
+        </button>
+      </section>
+
+      <!-- 2. Slice Cuts List & Active Plane Controls -->
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>2. Slice Cuts</h2>
+          <button type="button" id="btn-add-cut" class="btn btn-xs btn-primary">+ Add Cut</button>
+        </div>
+
+        <div id="cuts-list" class="list-container control-group"></div>
+
+        <div id="active-cut-controls">
+          <div class="control-group">
+            <div class="label-row">
+              <label class="control-label">Axis Preset &amp; Gizmo</label>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="btn btn-xs btn-ghost axis-preset-btn" data-axis="X">X</button>
+                <button type="button" class="btn btn-xs btn-ghost axis-preset-btn" data-axis="Y">Y</button>
+                <button type="button" class="btn btn-xs btn-ghost axis-preset-btn" data-axis="Z">Z</button>
+              </div>
+            </div>
+            <div class="segmented-control" role="radiogroup" aria-label="3D Plane Gizmo Mode">
+              <button type="button" class="seg-btn active" data-gizmo-mode="translate">Move</button>
+              <button type="button" class="seg-btn" data-gizmo-mode="rotate">Rotate</button>
+              <button type="button" class="seg-btn" data-gizmo-mode="off">Hide</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Target Scope (for T-Junctions)</label>
+            <select id="cut-target-select" class="select-input compact full-width">
+              <option value="all">Whole Model (All intersecting parts)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Plane Position (mm)</label>
+            <div class="xyz-grid">
+              <label class="xyz-field"><span>X</span><input type="number" id="cut-pos-x" step="1" value="0" /></label>
+              <label class="xyz-field"><span>Y</span><input type="number" id="cut-pos-y" step="1" value="0" /></label>
+              <label class="xyz-field"><span>Z</span><input type="number" id="cut-pos-z" step="1" value="15" /></label>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Plane Tilt / Rotation (deg)</label>
+            <div class="xyz-grid">
+              <label class="xyz-field"><span>RX</span><input type="number" id="cut-rot-x" step="5" value="0" /></label>
+              <label class="xyz-field"><span>RY</span><input type="number" id="cut-rot-y" step="5" value="0" /></label>
+              <label class="xyz-field"><span>RZ</span><input type="number" id="cut-rot-z" step="5" value="0" /></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Resulting Parts & Export -->
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>3. Sliced Parts</h2>
+          <span id="parts-count-badge" class="badge-subtle">1 part</span>
+        </div>
+
+        <div id="parts-list" class="list-container control-group"></div>
+
+        <div class="control-group">
+          <label class="control-label">Export Orientation</label>
+          <select id="export-orientation-select" class="select-input compact full-width">
+            <option value="dropZ" selected>Drop Each Part to Bed (Z = 0)</option>
+            <option value="layFlat">Lay Flat on Cut Face (Support-Free)</option>
+            <option value="original">Keep Original 3D Coordinates</option>
+          </select>
+        </div>
+
+        <div class="info-grid">
+          <div class="info-item">
+            <span class="info-label">Original Size (mm)</span>
+            <span id="info-dimensions" class="info-val">—</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Source Mesh</span>
+            <span id="info-manifold" class="info-val">—</span>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center 3D Viewport -->
+    <section class="viewport-wrapper" id="viewport-wrapper">
+      <div id="canvas-container" class="canvas-container"></div>
+
+      <!-- Drag & Drop Overlay -->
+      <div id="drop-overlay" class="drop-overlay hidden">
+        <div class="drop-card">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <h3>Drop your STL file here</h3>
+          <p>Supports Binary &amp; ASCII STL files from TinkerCAD, Fusion, Blender, etc.</p>
+        </div>
+      </div>
+
+      <!-- Top-Left Viewport HUD: Exploded View + Legend -->
+      <div class="viewport-hud hud-top-left">
+        <div class="hud-card">
+          <div class="explode-hud-row">
+            <label for="explode-slider">Exploded View</label>
+            <span id="explode-val" class="value-pill">18 mm</span>
+          </div>
+          <input type="range" id="explode-slider" min="0" max="80" step="1" value="18" class="range-slider" />
+        </div>
+
+        <div class="hud-card legend-card">
+          <div class="legend-item">
+            <span class="legend-swatch" style="background:#0ea5e9;"></span>
+            <span>Active Cut Plane &amp; Cross-Section</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-swatch" style="background:#f59e0b;"></span>
+            <span>Connector Anchor Markers</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-swatch" style="background:#10b981;"></span>
+            <span>Printer Build Volume Box</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right Viewport Display Toggles -->
+      <div class="viewport-hud hud-top-right">
+        <button type="button" id="btn-fit-view" class="hud-btn" title="Fit camera to model (F)">Fit View</button>
+        <button type="button" id="btn-toggle-colors" class="hud-btn active" title="Toggle per-part pastel color coding">Part Colors</button>
+        <button type="button" id="btn-toggle-wireframe" class="hud-btn" title="Toggle STL triangle wireframe (W)">Wireframe</button>
+        <button type="button" id="btn-toggle-planes" class="hud-btn active" title="Show/hide cut plane helpers">Planes</button>
+        <button type="button" id="btn-toggle-plate" class="hud-btn" title="Preview separate laid-flat printable pegs plate (always included in ZIP export)">Pegs Plate</button>
+      </div>
+
+      <!-- Bottom Viewport Help Pill -->
+      <div class="viewport-hud hud-bottom-center">
+        <span><strong>Drag Gizmo</strong>: Move/Tilt Cut</span>
+        <span class="sep">•</span>
+        <span><strong>Left Drag</strong>: Orbit</span>
+        <span class="sep">•</span>
+        <span><strong>Right Drag</strong>: Pan</span>
+        <span class="sep">•</span>
+        <span><strong>Scroll</strong>: Zoom</span>
+        <span class="sep">•</span>
+        <span id="manual-hint-span"><strong>Ctrl+Z / Y</strong>: Undo/Redo</span>
+      </div>
+    </section>
+
+    <!-- Right Sidebar: Blade Kerf, Connectors & Fit Clearance -->
+    <aside class="sidebar sidebar-right">
+      <!-- 4. Blade Thickness (Kerf) -->
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>4. Blade Thickness (Kerf)</h2>
+          <span id="blade-val-pill" class="value-pill">0.00 mm</span>
+        </div>
+
+        <div class="control-group">
+          <div class="label-row">
+            <label for="blade-thickness-input" class="control-label">Blade Kerf (mm)</label>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <div class="number-input-wrap" title="Blade thickness in mm">
+                <input type="number" id="blade-thickness-input" min="0" max="50" step="0.1" value="0" class="number-input" />
+                <span class="unit-tag">mm</span>
+              </div>
+            </div>
+          </div>
+          <input type="range" id="blade-thickness-slider" min="0" max="10" step="0.05" value="0" class="range-slider" />
+          <div class="label-row" style="margin-top:6px;">
+            <span style="font-size:11px; color:var(--text-dim);">Slider Max:</span>
+            <div class="number-input-wrap" title="User-configured maximum blade thickness">
+              <input type="number" id="blade-max-input" min="1" max="200" step="1" value="10" class="number-input" />
+              <span class="unit-tag">mm max</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label">When Blade &gt; 0 mm</label>
+          <div class="segmented-control cols-2" role="radiogroup" aria-label="Blade kerf connector seating">
+            <button type="button" class="seg-btn active" data-kerf-mode="flush" title="Connectors seat flush on each cut face so halves touch tightly">
+              Flush Seat
+            </button>
+            <button type="button" class="seg-btn" data-kerf-mode="bridge" title="Connectors bridge across the T mm kerf gap to preserve exact outer dimensions">
+              Bridge Gap
+            </button>
+          </div>
+          <p class="control-hint" id="kerf-mode-hint">
+            Removes blade thickness centered on the plane; connectors seat flush.
+          </p>
+        </div>
+      </section>
+
+      <!-- 5. Connector Type & Geometry -->
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>5. Joint Connectors</h2>
+        </div>
+
+        <div class="control-group">
+          <div class="connector-cards">
+            <button type="button" class="conn-card active" data-conn-type="dovetail">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2">
+                <path d="M3 18h5l-1.5-8h11L16 18h5" />
+                <path d="M8 6h8l1.2 4H6.8L8 6z" fill="rgba(2,132,199,0.2)" />
+              </svg>
+              <div class="conn-card-text">
+                <strong>Dovetail</strong>
+                <span>Sliding lock</span>
+              </div>
+            </button>
+
+            <button type="button" class="conn-card" data-conn-type="separate-peg">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2">
+                <rect x="3" y="4" width="18" height="6" rx="1" />
+                <rect x="3" y="14" width="18" height="6" rx="1" />
+                <rect x="10" y="7" width="4" height="10" fill="rgba(5,150,105,0.25)" />
+              </svg>
+              <div class="conn-card-text">
+                <strong>Dowel Pegs</strong>
+                <span>Separate pins</span>
+              </div>
+            </button>
+
+            <button type="button" class="conn-card" data-conn-type="integrated-peg">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9333ea" stroke-width="2">
+                <path d="M3 10h7V6h4v4h7" />
+                <path d="M3 18h7v-4h4v4h7" />
+              </svg>
+              <div class="conn-card-text">
+                <strong>Integrated Pins</strong>
+                <span>Male + socket</span>
+              </div>
+            </button>
+
+            <button type="button" class="conn-card" data-conn-type="tenon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2">
+                <rect x="4" y="8" width="16" height="8" rx="1.5" fill="rgba(217,119,6,0.18)" />
+                <line x1="12" y1="4" x2="12" y2="20" stroke-dasharray="2 2" />
+              </svg>
+              <div class="conn-card-text">
+                <strong>Tenon / Biscuit</strong>
+                <span>Tab or key</span>
+              </div>
+            </button>
+          </div>
+
+          <button type="button" id="btn-conn-none" class="conn-none-btn">
+            Plain Flat Cut (No Connectors)
+          </button>
+
+          <div id="connector-warning-banner" class="conn-warning-banner hidden" role="alert"></div>
+        </div>
+
+        <!-- Connector Parameters -->
+        <div id="connector-params-wrap">
+          <!-- Dovetail Controls -->
+          <div id="params-dovetail">
+            <div class="control-group">
+              <label class="control-label">Dovetail Style</label>
+              <div class="segmented-control cols-2">
+                <button type="button" class="seg-btn active" data-dt-style="through">Through (Full)</button>
+                <button type="button" class="seg-btn" data-dt-style="blind">Blind / Stopped</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="label-row">
+                <label for="dt-width" class="control-label">Neck Width (mm)</label>
+                <input type="number" id="dt-width" min="4" max="80" step="1" value="18" class="number-input" />
+              </div>
+              <input type="range" id="dt-width-slider" min="4" max="60" step="1" value="18" class="range-slider" />
+            </div>
+
+            <div class="control-group">
+              <div class="label-row">
+                <label for="dt-angle" class="control-label">Flare Angle (deg)</label>
+                <span id="dt-angle-val" class="value-pill">15°</span>
+              </div>
+              <input type="range" id="dt-angle-slider" min="5" max="30" step="1" value="15" class="range-slider" />
+            </div>
+
+            <div id="dt-blind-len-group" class="control-group hidden">
+              <div class="label-row">
+                <label for="dt-blind-len" class="control-label">Stopped Length (mm)</label>
+                <input type="number" id="dt-blind-len" min="5" max="150" step="1" value="22" class="number-input" />
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="label-row">
+                <label for="dt-slide-angle-slider" class="control-label">Slide Direction (deg)</label>
+                <span id="dt-slide-angle-val" class="value-pill">0°</span>
+              </div>
+              <input type="range" id="dt-slide-angle-slider" min="-90" max="90" step="15" value="0" class="range-slider" />
+            </div>
+          </div>
+
+          <!-- Peg Controls (Separate & Integrated) -->
+          <div id="params-peg" class="hidden">
+            <div class="control-group">
+              <label class="control-label">Peg Profile</label>
+              <div class="segmented-control">
+                <button type="button" class="seg-btn active" data-peg-shape="cylinder">Cylinder</button>
+                <button type="button" class="seg-btn" data-peg-shape="hex">Hexagon</button>
+                <button type="button" class="seg-btn" data-peg-shape="teardrop">Teardrop</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="label-row">
+                <label for="peg-diameter" class="control-label">Peg Diameter (mm)</label>
+                <input type="number" id="peg-diameter" min="2" max="40" step="0.5" value="6" class="number-input" />
+              </div>
+              <input type="range" id="peg-diameter-slider" min="2" max="24" step="0.5" value="6" class="range-slider" />
+            </div>
+          </div>
+
+          <!-- Tenon / Biscuit Controls -->
+          <div id="params-tenon" class="hidden">
+            <div class="control-group">
+              <label class="control-label">Tenon Mode</label>
+              <div class="segmented-control cols-2">
+                <button type="button" class="seg-btn active" data-tenon-mode="integrated">Integrated Tab</button>
+                <button type="button" class="seg-btn" data-tenon-mode="separate">Separate Biscuit</button>
+              </div>
+            </div>
+            <div class="xyz-grid control-group" style="grid-template-columns: 1fr 1fr;">
+              <label class="xyz-field"><span>Width (mm)</span><input type="number" id="tenon-width" min="4" max="80" step="1" value="18" /></label>
+              <label class="xyz-field"><span>Thickness (mm)</span><input type="number" id="tenon-thickness" min="2" max="40" step="0.5" value="6" /></label>
+            </div>
+          </div>
+
+          <!-- Shared Depth & Flip Side -->
+          <div class="control-group">
+            <div class="label-row">
+              <label for="conn-depth" class="control-label">Joint Depth (mm)</label>
+              <input type="number" id="conn-depth" min="2" max="50" step="0.5" value="10" class="number-input" />
+            </div>
+            <input type="range" id="conn-depth-slider" min="2" max="30" step="0.5" value="10" class="range-slider" />
+          </div>
+
+          <div id="flip-side-group" class="control-group">
+            <button type="button" id="btn-flip-side" class="btn btn-sm btn-ghost full-width">
+              ⇄ Flip Male / Female Sides
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Placement & Layout -->
+      <section class="panel-section" id="placement-section">
+        <div class="section-header">
+          <h2>6. Placement</h2>
+          <div class="segmented-control cols-2" style="width: 145px;">
+            <button type="button" class="seg-btn active" data-place-mode="auto">Smart Auto</button>
+            <button type="button" class="seg-btn" data-place-mode="manual">Manual</button>
+          </div>
+        </div>
+
+        <div id="auto-placement-controls">
+          <div class="xyz-grid">
+            <label class="xyz-field"><span>Count</span><input type="number" id="place-count" min="1" max="12" step="1" value="2" /></label>
+            <label class="xyz-field"><span>Margin (mm)</span><input type="number" id="place-margin" min="1" max="80" step="1" value="10" /></label>
+            <label class="xyz-field"><span>Shift (mm)</span><input type="number" id="place-shift" min="-100" max="100" step="1" value="0" /></label>
+          </div>
+        </div>
+
+        <div id="manual-placement-controls" class="hidden">
+          <p class="control-hint" style="margin-top:0; margin-bottom:8px;">
+            Click on the blue cut cross-section in the 3D view to add a connector. Click an orange marker to remove it.
+          </p>
+          <div style="display:flex; gap:6px;">
+            <button type="button" id="btn-seed-manual" class="btn btn-xs btn-ghost" style="flex:1;">Seed from Auto</button>
+            <button type="button" id="btn-clear-manual" class="btn btn-xs btn-ghost" style="flex:1;">Clear Markers</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Printer Clearance / Tolerance -->
+      <section class="panel-section" id="tolerance-section">
+        <div class="section-header">
+          <h2>7. Fit Clearance / Tolerance</h2>
+          <label class="checkbox-row" style="font-size: 11px;">
+            <input type="checkbox" id="tolerance-toggle" checked />
+            <span>Enable</span>
+          </label>
+        </div>
+
+        <div id="tolerance-controls">
+          <div class="control-group">
+            <div class="label-row">
+              <label for="clearance-input" class="control-label">Male Plug Shrink (mm)</label>
+              <div class="number-input-wrap">
+                <input type="number" id="clearance-input" min="0" max="2" step="0.05" value="0.20" class="number-input" />
+                <span class="unit-tag">mm</span>
+              </div>
+            </div>
+            <input type="range" id="clearance-slider" min="0" max="0.6" step="0.05" value="0.20" class="range-slider" />
+            <div class="quick-presets cols-4">
+              <button type="button" class="preset-btn tol-preset" data-tol="0">0.00</button>
+              <button type="button" class="preset-btn tol-preset" data-tol="0.15">0.15</button>
+              <button type="button" class="preset-btn tol-preset active" data-tol="0.2">0.20</button>
+              <button type="button" class="preset-btn tol-preset" data-tol="0.3">0.30</button>
+            </div>
+            <p class="control-hint">
+              Female socket stays exact; male plug/peg shrinks by clearance for FDM fit.
+            </p>
+          </div>
+
+          <details class="advanced-drawer" id="advanced-fit-drawer">
+            <summary>Advanced Fit (Wall / Depth / Chamfer)</summary>
+            <label class="checkbox-row" style="margin-bottom:8px;">
+              <input type="checkbox" id="advanced-fit-toggle" />
+              <span>Override uniform clearance</span>
+            </label>
+            <div id="advanced-fit-fields" class="xyz-grid">
+              <label class="xyz-field"><span>Wall XY</span><input type="number" id="tol-wall" min="0" max="2" step="0.05" value="0.20" /></label>
+              <label class="xyz-field"><span>Depth Z</span><input type="number" id="tol-depth" min="0" max="3" step="0.05" value="0.25" /></label>
+              <label class="xyz-field"><span>Chamfer</span><input type="number" id="tol-chamfer" min="0" max="2" step="0.1" value="0.4" /></label>
+            </div>
+          </details>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Libraries & Credits Modal -->
+  <div id="libraries-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="libraries-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="libraries-modal-title">Libraries &amp; Architecture</h3>
+        <button type="button" id="btn-close-libraries" class="modal-close-btn" aria-label="Close modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-intro">
+          <strong>SplitCraft STL</strong> runs 100% locally in your browser with zero server uploads. It is powered by the following open-source libraries and custom WebAssembly CSG geometry:
+        </p>
+
+        <div class="lib-card">
+          <div class="lib-card-top">
+            <a href="https://threejs.org/" target="_blank" rel="noopener noreferrer" class="lib-name">Three.js</a>
+            <div class="lib-badges">
+              <span class="lib-badge">v0.169.0</span>
+              <span class="lib-badge license">MIT License</span>
+            </div>
+          </div>
+          <p class="lib-desc">
+            Real-time WebGL 3D viewport, STL binary/ASCII parser, TransformControls cut-plane gizmo, and studio lighting.
+          </p>
+        </div>
+
+        <div class="lib-card">
+          <div class="lib-card-top">
+            <a href="https://github.com/elalish/manifold" target="_blank" rel="noopener noreferrer" class="lib-name">Manifold-3D (WASM)</a>
+            <div class="lib-badges">
+              <span class="lib-badge">v3.0.0</span>
+              <span class="lib-badge license">Apache 2.0</span>
+            </div>
+          </div>
+          <p class="lib-desc">
+            Watertight mesh slicing, 2D cross-section extraction, blade-kerf slab removal, and precision dovetail/peg boolean CSG.
+          </p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-done-libraries" class="btn btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
