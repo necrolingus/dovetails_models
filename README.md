@@ -42,3 +42,4 @@ This project is licensed under the **MIT License** — see [LICENSE](./LICENSE) 
 It uses the following open-source libraries (see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)):
 - **[Three.js](https://threejs.org/)** (`v0.169.0`) — MIT License
 - **[Manifold-3D](https://github.com/elalish/manifold)** (`v3.0.0`) — Apache License 2.0
+
