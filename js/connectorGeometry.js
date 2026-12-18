@@ -411,7 +411,7 @@ function buildChamferedRectProfile2D(width, thickness, cornerChamfer = 0.6) {
  * `wallShrink` performs an exact parallel inward offset on the two angled side flanks
  * (shrinking perpendicular wall distance by `wallShrink`, not just horizontal width).
  */
-function buildDovetailUZProfile(neckWidth, flareDeg, zStart, zEnd, wallShrink = 0) {
+function buildDovetailUZProfile(neckWidth, flareDeg, zStart, zEnd, wallShrink = 0, tipChamfer = 0) {
   const dir = zEnd >= zStart ? 1 : -1;
   const height = Math.abs(zEnd - zStart);
   const theta = THREE.MathUtils.degToRad(Math.max(4, Math.min(35, flareDeg)));
@@ -423,21 +423,32 @@ function buildDovetailUZProfile(neckWidth, flareDeg, zStart, zEnd, wallShrink = 
   const hwBase = Math.max(0.4, neckWidth * 0.5 - horizShrink);
   const hwTip = Math.max(0.5, hwBase + height * tanT);
 
-  // Returns CCW ring in (u, z)
-  if (dir > 0) {
-    return [
+  const c = tipChamfer > 0.02 ? Math.min(tipChamfer, height * 0.45, hwTip * 0.65) : 0;
+
+  let pts;
+  if (c > 0.02) {
+    const zChamf = zEnd - dir * c;
+    const hwAtChamf = Math.max(0.45, hwBase + (height - c) * tanT);
+    const hwBevelTip = Math.max(0.25, hwAtChamf - c);
+    pts = [
+      [-hwBase, zStart],
+      [hwBase, zStart],
+      [hwAtChamf, zChamf],
+      [hwBevelTip, zEnd],
+      [-hwBevelTip, zEnd],
+      [-hwAtChamf, zChamf],
+    ];
+  } else {
+    pts = [
       [-hwBase, zStart],
       [hwBase, zStart],
       [hwTip, zEnd],
       [-hwTip, zEnd],
     ];
   }
-  return [
-    [-hwTip, zEnd],
-    [hwTip, zEnd],
-    [hwBase, zStart],
-    [-hwBase, zStart],
-  ];
+
+  // Returns CCW ring in (u, z)
+  return dir > 0 ? pts : pts.reverse();
 }
 
 /**
@@ -454,50 +465,29 @@ function createDovetailSolid(
   zStart,
   zEnd,
   wallShrink = 0,
-  tipChamfer = 0
+  tipChamfer = 0,
+  bevelEnds = false
 ) {
-  const profileUZ = buildDovetailUZProfile(neckWidth, flareDeg, zStart, zEnd, wallShrink);
+  const profileUZ = buildDovetailUZProfile(neckWidth, flareDeg, zStart, zEnd, wallShrink, tipChamfer);
 
-  // Extrude along temporary Z axis (which represents `v`), then rotate to map (x, y, z) -> (u, v, z):
-  // Let prism X = u, prism Y = -z, prism Z = v. Then rotating +90 deg around X maps:
-  // (X, Y, Z) -> (X, -Z, Y) -> wait: Rx(+90): y' = -z, z' = y => to get (u, v, z):
-  // Rx(-90): y' = z, z' = -y. So if prism (x, y, z) = (u, z, v) and we rotate +90 around X:
-  // Rx(+90) maps (x, y, z) -> (x, -z, y) => if prism has (u, z, -v), Rx(+90) -> (u, v, z)!
-  // Let's use explicit Matrix4 on the Manifold for crystal clarity:
-  // We construct prism in (x = u, y = z, z_extrude = v), then apply basis:
-  // local_u = 1*x, local_v = 1*z_extrude, local_z = 1*y
-  // Wait: det([1,0,0; 0,0,1; 0,1,0]) = -1 (reflection flips winding!).
-  // To keep det = +1 (preserve outward winding):
-  // prism (x = u, y = -z, z_extrude = v) with basis: X_col=(1,0,0), Y_col=(0,0,-1), Z_col=(0,1,0) => det = +1!
+  // Prism in (x = u, y = -z, z_extrude = v) rotated via det=+1 basis to local (u, v, z)
   const profileXY = profileUZ.map(([u, z]) => [u, -z]);
-  const cEnd = tipChamfer > 0.02 ? tipChamfer : 0;
+  const cEnd = bevelEnds && tipChamfer > 0.02 ? Math.min(tipChamfer, (vMax - vMin) * 0.22) : 0;
 
-  // For blind dovetails, bevel the ends slightly along v if tipChamfer > 0
   const raw = createPrismManifold(wasm, profileXY, vMin, vMax, {
-    chamferStart: 0,
-    chamferEnd: 0,
+    chamferStart: cEnd,
+    chamferEnd: cEnd,
   });
 
   // Transform: (x, y, z_prism) -> (uCenter + x, z_prism, -y)
-  // Column-major 4x4:
-  // col0 = (1, 0, 0, 0)
-  // col1 = (0, 0, -1, 0)
-  // col2 = (0, 1, 0, 0)
-  // col3 = (uCenter, 0, 0, 1)
   const mat = [
     1, 0, 0, 0,
     0, 0, -1, 0,
     0, 1, 0, 0,
     uCenter, 0, 0, 1,
   ];
-  let oriented = raw.transform(mat);
+  const oriented = raw.transform(mat);
   raw.delete();
-
-  // Optional tip bevel on the dovetail front tip face (`zEnd`) if `cEnd > 0`:
-  // Achieved cleanly by scaling/clipping or leaving slight depth clearance;
-  // for dovetails, a 45-deg tip chamfer prism could be intersected, or we keep clean flat tip with depth clearance.
-  // Actually, let's keep dovetail ends clean & crisp; if cEnd > 0 on blind dovetail we can taper slightly or leave crisp.
-  void cEnd;
   return oriented;
 }
 
@@ -763,7 +753,8 @@ export function splitPartWithCut(wasm, partManifold, cut) {
           mStart,
           mEnd,
           tol.wall,
-          tol.chamfer
+          tol.chamfer,
+          dtStyle === 'blind'
         );
 
         if (clipEnvelope) {
